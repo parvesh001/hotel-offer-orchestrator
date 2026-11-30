@@ -1,6 +1,7 @@
 import { Context } from "@temporalio/activity";
 import { config } from "../config.js";
-import type { SupplierHotel } from "../types.js";
+import { saveHotels } from "../services/hotelStore.js";
+import type { HotelOffer, SupplierHotel } from "../types.js";
 
 const SUPPLIER_TIMEOUT_MS = 5000;
 
@@ -19,4 +20,8 @@ export async function fetchSupplierHotels(supplier: "A" | "B", city: string): Pr
     throw new Error(`Supplier ${supplier} responded with HTTP ${res.status}`);
   }
   return (await res.json()) as SupplierHotel[];
+}
+
+export async function saveHotelsToRedis(city: string, offers: HotelOffer[]): Promise<void> {
+  await saveHotels(city, offers);
 }

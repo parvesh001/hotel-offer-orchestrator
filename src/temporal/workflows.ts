@@ -3,7 +3,7 @@ import { dedupeHotels } from "../services/dedupe.js";
 import type { HotelOffer } from "../types.js";
 import type * as activities from "./activities.js";
 
-const { fetchSupplierHotels } = proxyActivities<typeof activities>({
+const { fetchSupplierHotels, saveHotelsToRedis } = proxyActivities<typeof activities>({
   startToCloseTimeout: "10 seconds",
   retry: {
     initialInterval: "500 milliseconds",
@@ -16,5 +16,7 @@ export async function hotelOffersWorkflow(city: string): Promise<HotelOffer[]> {
     fetchSupplierHotels("A", city),
     fetchSupplierHotels("B", city),
   ]);
-  return dedupeHotels(aHotels, bHotels);
+  const offers = dedupeHotels(aHotels, bHotels);
+  await saveHotelsToRedis(city, offers);
+  return offers;
 }
