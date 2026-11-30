@@ -31,6 +31,11 @@ services:
       REDIS_URL: redis://redis:6379
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_TASK_QUEUE: hotel-offers
+      # The api checks its own mock supplier routes in /health.
+      SUPPLIER_BASE_URL: http://localhost:3000
+      # Simulate an outage, e.g. `SUPPLIER_B_DOWN=true docker compose up -d api`.
+      SUPPLIER_A_DOWN: ${SUPPLIER_A_DOWN:-false}
+      SUPPLIER_B_DOWN: ${SUPPLIER_B_DOWN:-false}
     depends_on:
       redis:
         condition: service_healthy

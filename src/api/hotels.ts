@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getHotelOffers } from "../services/hotelOffers.js";
+import { AllSuppliersUnavailableError, getHotelOffers } from "../services/hotelOffers.js";
 import { findHotelsByPrice } from "../services/hotelStore.js";
 import { parseHotelsQuery } from "./hotelsQuery.js";
 
@@ -14,8 +14,18 @@ hotelsRouter.get("/api/hotels", async (req, res) => {
   const { city, minPrice, maxPrice } = parsed.value;
 
   // Always run the workflow: it fetches fresh offers and saves them to Redis.
-  // Express 5 forwards rejected promises to the error middleware.
-  const offers = await getHotelOffers(city);
+  // Other errors are forwarded to the error middleware by Express 5.
+  let offers;
+  try {
+    offers = await getHotelOffers(city);
+  } catch (err) {
+    if (err instanceof AllSuppliersUnavailableError) {
+      req.log.warn({ city }, "All suppliers unavailable");
+      res.status(502).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
 
   if (minPrice === undefined && maxPrice === undefined) {
     res.json(offers);

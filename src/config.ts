@@ -6,6 +6,10 @@ function readPositiveInt(name: string, value: string | undefined, fallback: numb
   return parsed;
 }
 
+function readBool(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "true";
+}
+
 export const config = {
   port: readPositiveInt("PORT", process.env.PORT, 3000),
   redisUrl: process.env.REDIS_URL ?? "redis://localhost:6379",
@@ -14,4 +18,7 @@ export const config = {
   temporalAddress: process.env.TEMPORAL_ADDRESS ?? "localhost:7233",
   temporalTaskQueue: process.env.TEMPORAL_TASK_QUEUE ?? "hotel-offers",
   supplierBaseUrl: process.env.SUPPLIER_BASE_URL ?? "http://localhost:3000",
+  // Mock-only switches to simulate an unavailable supplier.
+  supplierADown: readBool(process.env.SUPPLIER_A_DOWN),
+  supplierBDown: readBool(process.env.SUPPLIER_B_DOWN),
 } as const;

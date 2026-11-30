@@ -1,17 +1,23 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { pinoHttp } from "pino-http";
 import { logger } from "../logger.js";
+import { defaultHealthChecks, getHealth, type HealthChecks } from "../services/health.js";
 import { hotelsRouter } from "./hotels.js";
 import { suppliersRouter } from "./suppliers.js";
 
-export function createApp() {
+export interface AppOptions {
+  healthChecks?: HealthChecks;
+}
+
+export function createApp({ healthChecks = defaultHealthChecks }: AppOptions = {}) {
   const app = express();
 
   app.use(pinoHttp({ logger }));
   app.use(express.json());
 
-  app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
+  app.get("/health", async (_req, res) => {
+    const report = await getHealth(healthChecks);
+    res.status(report.status === "ok" ? 200 : 503).json(report);
   });
 
   app.use(suppliersRouter);

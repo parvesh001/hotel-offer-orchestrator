@@ -1,9 +1,19 @@
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { NativeConnection, Worker } from "@temporalio/worker";
+import { DefaultLogger, NativeConnection, Runtime, Worker } from "@temporalio/worker";
 import { config } from "../config.js";
 import { logger } from "../logger.js";
 import * as activities from "./activities.js";
+
+// Route SDK, workflow (`log`) and activity (`Context.log`) logs through pino as one-line JSON.
+Runtime.install({
+  logger: new DefaultLogger("INFO", ({ level, message, meta }) => {
+    // The SDK passes errors as `error`; pino only serializes them under `err`.
+    const { error, ...rest } = meta ?? {};
+    const fields = error === undefined ? rest : { ...rest, err: error };
+    logger[level.toLowerCase() as Lowercase<typeof level>](fields, message);
+  }),
+});
 
 // Resolve workflows next to this file: workflows.ts under tsx, workflows.js from dist.
 const workflowsPath = fileURLToPath(

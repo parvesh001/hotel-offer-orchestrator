@@ -9,6 +9,10 @@ function getRedis(): Redis {
   return redis;
 }
 
+export async function pingRedis(): Promise<void> {
+  await getRedis().ping();
+}
+
 function hotelsKey(city: string): string {
   return `hotels:${city}`;
 }
