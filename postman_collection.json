@@ -1,0 +1,459 @@
+{
+  "info": {
+    "name": "Hotel Offer Orchestrator",
+    "description": "Express + TypeScript service that runs a Temporal workflow to fetch hotels from two mock suppliers in parallel, keeps the cheaper offer per hotel, stores the result in a Redis sorted set and filters by price in Redis.\n\nRun `docker compose up --build` first. All requests use the `baseUrl` collection variable.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Hotels",
+      "description": "GET /api/hotels runs the workflow on every request.",
+      "item": [
+        {
+          "name": "Delhi - overlapping suppliers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns 8 deduped hotels sorted by price\", () => {",
+                  "    const hotels = pm.response.json();",
+                  "    pm.expect(hotels).to.have.lengthOf(8);",
+                  "    hotels.forEach((h) => pm.expect(h.price).to.be.a(\"number\"));",
+                  "    const prices = hotels.map((h) => h.price);",
+                  "    pm.expect(prices).to.eql([...prices].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels?city=delhi",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                }
+              ]
+            },
+            "description": "Delhi hotels from both suppliers, deduped by name (cheaper offer wins, tie goes to Supplier A), sorted by price."
+          },
+          "response": []
+        },
+        {
+          "name": "City with no results",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns an empty list\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels?city=paris",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "paris"
+                }
+              ]
+            },
+            "description": "A city neither supplier serves returns an empty list, not an error."
+          },
+          "response": []
+        },
+        {
+          "name": "Missing city - 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Explains that city is required\", () => {",
+                  "    pm.expect(pm.response.json().error).to.eql(\"Query parameter 'city' is required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ]
+            },
+            "description": "The city query parameter is required."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Price filter (Redis)",
+      "description": "minPrice/maxPrice are applied in Redis with ZRANGEBYSCORE (bounds inclusive).",
+      "item": [
+        {
+          "name": "Delhi 4000-6000",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns 4 hotels within range\", () => {",
+                  "    const hotels = pm.response.json();",
+                  "    pm.expect(hotels).to.have.lengthOf(4);",
+                  "    hotels.forEach((h) => pm.expect(h.price).to.be.within(4000, 6000));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels?city=delhi&minPrice=4000&maxPrice=6000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "4000"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "6000"
+                }
+              ]
+            },
+            "description": "Both bounds: only hotels priced 4000 to 6000 inclusive."
+          },
+          "response": []
+        },
+        {
+          "name": "Delhi minPrice only (7000)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns 2 hotels, all >= 7000\", () => {",
+                  "    const hotels = pm.response.json();",
+                  "    pm.expect(hotels).to.have.lengthOf(2);",
+                  "    hotels.forEach((h) => pm.expect(h.price).to.be.at.least(7000));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels?city=delhi&minPrice=7000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "7000"
+                }
+              ]
+            },
+            "description": "One bound is enough: hotels priced 7000 and above."
+          },
+          "response": []
+        },
+        {
+          "name": "Invalid range (min > max) - 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Explains the invalid range\", () => {",
+                  "    pm.expect(pm.response.json().error).to.eql(\"'minPrice' must be less than or equal to 'maxPrice'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels?city=delhi&minPrice=6000&maxPrice=4000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "6000"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "4000"
+                }
+              ]
+            },
+            "description": "minPrice greater than maxPrice is rejected before the workflow runs."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Mock suppliers",
+      "description": "Hardcoded supplier endpoints the workflow calls over HTTP.",
+      "item": [
+        {
+          "name": "Supplier A Delhi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns 6 Delhi hotels\", () => {",
+                  "    const hotels = pm.response.json();",
+                  "    pm.expect(hotels).to.have.lengthOf(6);",
+                  "    hotels.forEach((h) => pm.expect(h.city).to.eql(\"delhi\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/supplierA/hotels?city=delhi",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "supplierA",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                }
+              ]
+            },
+            "description": "Raw Supplier A data for Delhi."
+          },
+          "response": []
+        },
+        {
+          "name": "Supplier B Delhi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns 6 Delhi hotels\", () => {",
+                  "    const hotels = pm.response.json();",
+                  "    pm.expect(hotels).to.have.lengthOf(6);",
+                  "    hotels.forEach((h) => pm.expect(h.city).to.eql(\"delhi\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/supplierB/hotels?city=delhi",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "supplierB",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                }
+              ]
+            },
+            "description": "Raw Supplier B data for Delhi."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "description": "Dependency health.",
+      "item": [
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Everything is up\", () => {",
+                  "    pm.expect(pm.response.json()).to.eql({",
+                  "        status: \"ok\",",
+                  "        suppliers: { supplierA: \"up\", supplierB: \"up\" },",
+                  "        redis: \"up\",",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Checks both suppliers and Redis in parallel; 200 when all up, 503 otherwise."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Supplier down (optional)",
+      "description": "Requires restarting the api with a supplier switched off. Not expected to pass in a normal run.",
+      "item": [
+        {
+          "name": "Delhi with Supplier B down",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns only Supplier A's 6 Delhi hotels\", () => {",
+                  "    const hotels = pm.response.json();",
+                  "    pm.expect(hotels).to.have.lengthOf(6);",
+                  "    hotels.forEach((h) => pm.expect(h.supplier).to.eql(\"Supplier A\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/hotels?city=delhi",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "hotels"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "delhi"
+                }
+              ]
+            },
+            "description": "Shows partial failure: with Supplier B down the workflow continues with Supplier A's hotels only.\n\nBefore sending, run: `SUPPLIER_B_DOWN=true docker compose up -d api`\n\nRestore afterwards with: `docker compose up -d api`\n\nThese tests fail when both suppliers are up, which is expected."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
