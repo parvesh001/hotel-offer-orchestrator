@@ -11,4 +11,5 @@ export const config = {
   redisUrl: process.env.REDIS_URL ?? "redis://localhost:6379",
   temporalAddress: process.env.TEMPORAL_ADDRESS ?? "localhost:7233",
   temporalTaskQueue: process.env.TEMPORAL_TASK_QUEUE ?? "hotel-offers",
+  supplierBaseUrl: process.env.SUPPLIER_BASE_URL ?? "http://localhost:3000",
 } as const;

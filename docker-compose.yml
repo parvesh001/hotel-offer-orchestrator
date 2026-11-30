@@ -16,6 +16,11 @@ services:
     ports:
       - "7233:7233" # gRPC
       - "8233:8233" # Web UI
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "localhost:7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   api:
     build: .
@@ -30,4 +35,18 @@ services:
       redis:
         condition: service_healthy
       temporal:
+        condition: service_healthy
+
+  worker:
+    # Same image as the API, different entrypoint command.
+    build: .
+    command: ["node", "dist/temporal/worker.js"]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_TASK_QUEUE: hotel-offers
+      SUPPLIER_BASE_URL: http://api:3000
+    depends_on:
+      temporal:
+        condition: service_healthy
+      api:
         condition: service_started

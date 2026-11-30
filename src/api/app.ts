@@ -1,6 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { pinoHttp } from "pino-http";
 import { logger } from "../logger.js";
+import { hotelsRouter } from "./hotels.js";
+import { suppliersRouter } from "./suppliers.js";
 
 export function createApp() {
   const app = express();
@@ -11,6 +13,9 @@ export function createApp() {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+
+  app.use(suppliersRouter);
+  app.use(hotelsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
